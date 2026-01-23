@@ -17,7 +17,8 @@ import orderRoutes from "./routes/orderRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js"; // <--- 3. IMPORT THIS
 import notificationRoutes from "./routes/notificationRoutes.js";
-
+import { seedProducts } from "./bulkdataadd.js";
+import chatRoutes from "./routes/chatRoutes.js";
 /**
  * Initialize Express Application
  * Configure middlewares and routes
@@ -144,7 +145,7 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/notifications", notificationRoutes);
-
+app.use("/api/chat", chatRoutes);
 /**
  * API Documentation Route
  */

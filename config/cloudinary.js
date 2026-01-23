@@ -1,7 +1,7 @@
-import { v2 as cloudinary } from 'cloudinary';
-import { CloudinaryStorage } from 'multer-storage-cloudinary';
-import multer from 'multer';
-import dotenv from 'dotenv';
+import { v2 as cloudinary } from "cloudinary";
+import { CloudinaryStorage } from "multer-storage-cloudinary";
+import multer from "multer";
+import dotenv from "dotenv";
 
 dotenv.config();
 
@@ -22,19 +22,19 @@ cloudinary.config({
 const storage = new CloudinaryStorage({
   cloudinary: cloudinary,
   params: async (req, file) => {
-    let folderName = 'hyundai-spares/others';
+    let folderName = "hyundai-spares/others";
 
     // Check fieldname to decide folder
-    if (file.fieldname === 'avatar') {
-      folderName = 'hyundai-spares/admin-profiles';
-    } else if (file.fieldname === 'productImage') {
-      folderName = 'hyundai-spares/products';
+    if (file.fieldname === "avatar") {
+      folderName = "hyundai-spares/admin-profiles";
+    } else if (file.fieldname === "productImage") {
+      folderName = "hyundai-spares/products";
     }
 
     return {
       folder: folderName,
-      allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
-      transformation: [{ width: 800, height: 800, crop: 'limit' }], // Resize to save bandwidth
+      allowed_formats: ["jpg", "jpeg", "png", "webp"],
+      transformation: [{ width: 800, height: 800, crop: "limit" }], // Resize to save bandwidth
     };
   },
 });
@@ -48,8 +48,8 @@ const upload = multer({
     fileSize: 5 * 1024 * 1024, // 5MB limit
   },
   fileFilter: (req, file, cb) => {
-    if (!file.mimetype.startsWith('image/')) {
-      return cb(new Error('Only image files are allowed!'), false);
+    if (!file.mimetype.startsWith("image/")) {
+      return cb(new Error("Only image files are allowed!"), false);
     }
     cb(null, true);
   },

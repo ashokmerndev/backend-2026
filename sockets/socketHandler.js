@@ -1,258 +1,299 @@
-import { Server } from 'socket.io';
-import { verifyAccessToken } from '../utils/jwt.js';
-import Admin from '../models/Admin.js';
-import User from '../models/User.js';
+import { Server } from "socket.io";
+import { verifyAccessToken } from "../utils/jwt.js";
+import Admin from "../models/Admin.js";
+import User from "../models/User.js";
+import Message from "../models/Message.js";
 
 let io;
+
+// ================== STORES ==================
 const userSockets = new Map(); // userId -> socketId
-const adminSockets = new Set(); // Set of admin socketIds
+const adminSockets = new Set(); // admin socketIds
+const onlineUsers = new Map(); // userId -> { socketId, role }
+const typingUsers = new Map(); // roomId_userId -> timeout
 
-/**
- * Initialize Socket.io Server
- * @param {Object} server - HTTP server instance
- */
-// export const initializeSocket = (server) => {
-//   io = new Server(server, {
-//     cors: {
-//       origin: process.env.FRONTEND_URL || 'http://localhost:3000',
-//       credentials: true,
-//       methods: ['GET', 'POST'],
-//     },
-//     pingTimeout: 60000,
-//     pingInterval: 25000,
-//   });
-
-
+// ================== INIT ==================
 export const initializeSocket = (server) => {
   io = new Server(server, {
     cors: {
-      // ✅ Allow both ports 3000 and 3001
       origin: [
         "http://localhost:3000",
         "http://localhost:3001",
-        process.env.FRONTEND_URL
+        process.env.FRONTEND_URL,
       ].filter(Boolean),
       credentials: true,
-      methods: ['GET', 'POST'],
     },
     pingTimeout: 60000,
     pingInterval: 25000,
   });
 
-  // Authentication middleware
+  // ================== AUTH MIDDLEWARE ==================
   io.use(async (socket, next) => {
+    console.log("🔒 Socket Auth Attempt..."); // 1. ఈ లాగ్ వస్తుందో చూడండి
+
     try {
-      const token = socket.handshake.auth.token || socket.handshake.headers.authorization?.split(' ')[1];
+      const token =
+        socket.handshake.auth.token ||
+        socket.handshake.headers.authorization?.split(" ")[1];
 
       if (!token) {
-        return next(new Error('Authentication error: No token provided'));
+        console.error("❌ Socket Auth Failed: No Token Provided");
+        return next(new Error("No token provided"));
       }
 
-      // Verify token
+      // Verify Token
       const decoded = verifyAccessToken(token);
+      console.log("🔑 Token Decoded for User:", decoded.id); // 2. ఈ లాగ్ వస్తుందో చూడండి
 
-      // Attach user info to socket
       socket.userId = decoded.id;
       socket.userRole = decoded.role;
 
-      // Verify user exists and is active
-      if (decoded.role === 'admin' || decoded.role === 'superadmin') {
+      if (decoded.role === "admin" || decoded.role === "superadmin") {
         const admin = await Admin.findById(decoded.id);
         if (!admin || !admin.isActive) {
-          return next(new Error('Authentication error: Admin not found or inactive'));
+          console.error("❌ Socket Auth Failed: Admin Inactive/Not Found");
+          return next(new Error("Admin inactive"));
         }
-        socket.userType = 'admin';
+        socket.userType = "admin";
       } else {
         const user = await User.findById(decoded.id);
         if (!user || !user.isActive) {
-          return next(new Error('Authentication error: User not found or inactive'));
+          console.error("❌ Socket Auth Failed: User Inactive/Not Found");
+          return next(new Error("User inactive"));
         }
-        socket.userType = 'customer';
+        socket.userType = "customer";
       }
 
+      console.log("✅ Socket Auth Success. Proceeding to Connection.");
       next();
-    } catch (error) {
-      next(new Error('Authentication error: Invalid token'));
+    } catch (err) {
+      console.error("❌ Socket Auth Error:", err.message);
+      next(new Error("Authentication failed"));
     }
   });
 
-  // Connection handler
-  io.on('connection', (socket) => {
-    console.log(`✅ Socket connected: ${socket.id} | User: ${socket.userId} | Type: ${socket.userType}`);
+  // ================== CONNECTION ==================
+  io.on("connection", (socket) => {
+    console.log(`✅ Connected ${socket.id} (${socket.userId})`);
 
-    // Store socket connection
-    if (socket.userType === 'admin') {
+    // ---------- STORE CONNECTION ----------
+    onlineUsers.set(socket.userId, {
+      socketId: socket.id,
+      role: socket.userRole,
+      connectedAt: new Date(),
+    });
+
+    if (socket.userType === "admin") {
       adminSockets.add(socket.id);
-      socket.join('admins'); // Join admin room
+      socket.join("admins");
     } else {
       userSockets.set(socket.userId, socket.id);
-      socket.join(`user:${socket.userId}`); // Join user-specific room
+      socket.join(`user:${socket.userId}`);
     }
 
-    // Send connection success
-    socket.emit('connected', {
-      message: 'Connected to real-time server',
+    // ---------- STATUS EVENTS ----------
+    io.emit("user_status", {
       userId: socket.userId,
-      userType: socket.userType,
+      status: "online",
+      timestamp: new Date(),
     });
 
-    // Handle custom events
-    socket.on('join_order_room', (orderId) => {
+    socket.emit("connected", {
+      userId: socket.userId,
+      role: socket.userRole,
+      message: "Connected successfully",
+    });
+
+    socket.emit("online_users", {
+      users: Array.from(onlineUsers.keys()),
+    });
+
+    // ================== ORDER ROOMS ==================
+    socket.on("join_order_room", (orderId) => {
       socket.join(`order:${orderId}`);
-      console.log(`Socket ${socket.id} joined order room: ${orderId}`);
     });
 
-    socket.on('leave_order_room', (orderId) => {
+    socket.on("leave_order_room", (orderId) => {
       socket.leave(`order:${orderId}`);
-      console.log(`Socket ${socket.id} left order room: ${orderId}`);
     });
 
-    // Admin-specific events
-    if (socket.userType === 'admin') {
-      socket.on('request_dashboard_update', () => {
-        socket.emit('dashboard_update_requested', {
-          message: 'Dashboard update requested',
-        });
+    // ================== CHAT ==================
+
+    socket.on("join_room", async ({ roomId }) => {
+      socket.join(roomId);
+
+      // Update delivered status for messages sent to this user
+      await Message.updateMany(
+        { roomId, receiverId: socket.userId, isDelivered: false },
+        { $set: { isDelivered: true } },
+      );
+
+      socket.to(roomId).emit("user_joined", {
+        userId: socket.userId,
+        roomId,
       });
-    }
+    });
 
-    // Disconnect handler
-    socket.on('disconnect', () => {
-      console.log(`❌ Socket disconnected: ${socket.id} | User: ${socket.userId}`);
+    socket.on("leave_room", ({ roomId }) => {
+      socket.leave(roomId);
+      socket.to(roomId).emit("user_left", {
+        userId: socket.userId,
+        roomId,
+      });
+    });
 
-      if (socket.userType === 'admin') {
-        adminSockets.delete(socket.id);
-      } else {
-        userSockets.delete(socket.userId);
+    // ---------- SEND MESSAGE ----------
+    socket.on("send_message", async (data) => {
+      console.log("📥 Socket received message:", data);
+
+      try {
+        const message = new Message({
+          senderId: socket.userId,
+          senderModel: socket.userType === "admin" ? "Admin" : "User",
+          receiverId: data.receiverId,
+          receiverModel: data.receiverModel,
+          text: data.text || "",
+          messageType: data.messageType || "text",
+          fileUrl: data.fileUrl || null,
+          fileName: data.fileName || null,
+          fileSize: data.fileSize || null,
+          roomId: data.roomId, // String ID (e.g., "AdminID_UserID")
+          isDelivered: onlineUsers.has(data.receiverId),
+        });
+
+        await message.save();
+
+        // Populate sender info for the frontend
+        await message.populate("senderId", "name email profilePicture");
+
+        console.log("✅ Message saved to DB:", message._id);
+
+        // Emit to room (Receiver gets it here)
+        io.to(data.roomId).emit("new_message", {
+          message,
+          roomId: data.roomId,
+        });
+
+        // Acknowledge to Sender (Success)
+        socket.emit("message_sent", {
+          tempId: data.tempId,
+          messageId: message._id,
+        });
+      } catch (err) {
+        // 🔥 ERROR LOGGING ADDED HERE 🔥
+        console.error("❌ Socket Message Error:", err.message);
+        console.error("Full Error:", err);
+
+        socket.emit("message_error", {
+          tempId: data.tempId,
+          error: "Message failed to save",
+        });
       }
     });
 
-    // Error handler
-    socket.on('error', (error) => {
-      console.error(`Socket error for ${socket.id}:`, error);
+    // ---------- TYPING ----------
+    socket.on("typing", ({ roomId }) => {
+      const key = `${roomId}_${socket.userId}`;
+
+      if (typingUsers.has(key)) {
+        clearTimeout(typingUsers.get(key));
+      }
+
+      const timeout = setTimeout(() => {
+        typingUsers.delete(key);
+        socket.to(roomId).emit("stop_typing", {
+          userId: socket.userId,
+          roomId,
+        });
+      }, 3000);
+
+      typingUsers.set(key, timeout);
+
+      socket.to(roomId).emit("typing", {
+        userId: socket.userId,
+        roomId,
+      });
+    });
+
+    socket.on("stop_typing", ({ roomId }) => {
+      const key = `${roomId}_${socket.userId}`;
+      if (typingUsers.has(key)) {
+        clearTimeout(typingUsers.get(key));
+        typingUsers.delete(key);
+      }
+      socket.to(roomId).emit("stop_typing", {
+        userId: socket.userId,
+        roomId,
+      });
+    });
+
+    // ---------- READ ----------
+    socket.on("mark_read", async ({ messageId, roomId }) => {
+      try {
+        const message = await Message.findById(messageId);
+        if (message && message.receiverId.toString() === socket.userId) {
+          await message.markAsRead();
+          io.to(roomId).emit("message_read", {
+            messageId,
+            roomId,
+          });
+        }
+      } catch (err) {
+        console.error("Error marking read:", err);
+      }
+    });
+
+    socket.on("mark_room_read", async ({ roomId }) => {
+      await Message.markRoomAsRead(roomId, socket.userId);
+      socket.to(roomId).emit("room_read", {
+        userId: socket.userId,
+        roomId,
+      });
+    });
+
+    // ================== DISCONNECT ==================
+    socket.on("disconnect", () => {
+      console.log(`❌ Disconnected ${socket.userId}`);
+
+      onlineUsers.delete(socket.userId);
+      userSockets.delete(socket.userId);
+      adminSockets.delete(socket.id);
+
+      io.emit("user_status", {
+        userId: socket.userId,
+        status: "offline",
+        timestamp: new Date(),
+      });
+
+      for (const [key, t] of typingUsers.entries()) {
+        if (key.includes(socket.userId)) {
+          clearTimeout(t);
+          typingUsers.delete(key);
+        }
+      }
     });
   });
 
-  console.log('✅ Socket.io initialized');
+  console.log("🚀 Socket.io fully initialized");
   return io;
 };
 
-/**
- * Get Socket.io instance
- * @returns {Object} Socket.io instance
- */
+// ================== HELPERS ==================
 export const getIO = () => {
-  if (!io) {
-    throw new Error('Socket.io not initialized');
-  }
+  if (!io) throw new Error("Socket not initialized");
   return io;
 };
 
-/**
- * Emit event to specific user
- * @param {string} userId - User ID
- * @param {string} event - Event name
- * @param {Object} data - Event data
- */
 export const emitToUser = (userId, event, data) => {
-  if (!io) return;
-
-  io.to(`user:${userId}`).emit(event, {
-    ...data,
-    timestamp: new Date(),
-  });
-
-  console.log(`📤 Emitted '${event}' to user: ${userId}`);
+  io?.to(`user:${userId}`).emit(event, { ...data, timestamp: new Date() });
 };
 
-/**
- * Emit event to all admins
- * @param {string} event - Event name
- * @param {Object} data - Event data
- */
 export const emitToAdmins = (event, data) => {
-  if (!io) return;
-
-  io.to('admins').emit(event, {
-    ...data,
-    timestamp: new Date(),
-  });
-
-  console.log(`📤 Emitted '${event}' to all admins`);
+  io?.to("admins").emit(event, { ...data, timestamp: new Date() });
 };
 
-/**
- * Emit event to specific order room
- * @param {string} orderId - Order ID
- * @param {string} event - Event name
- * @param {Object} data - Event data
- */
 export const emitToOrderRoom = (orderId, event, data) => {
-  if (!io) return;
-
-  io.to(`order:${orderId}`).emit(event, {
-    ...data,
-    timestamp: new Date(),
-  });
-
-  console.log(`📤 Emitted '${event}' to order room: ${orderId}`);
+  io?.to(`order:${orderId}`).emit(event, { ...data, timestamp: new Date() });
 };
 
-/**
- * Broadcast event to all connected clients
- * @param {string} event - Event name
- * @param {Object} data - Event data
- */
-export const broadcastToAll = (event, data) => {
-  if (!io) return;
-
-  io.emit(event, {
-    ...data,
-    timestamp: new Date(),
-  });
-
-  console.log(`📤 Broadcasted '${event}' to all clients`);
-};
-
-/**
- * Get connected users count
- * @returns {Object} Connection statistics
- */
-export const getConnectionStats = () => {
-  if (!io) {
-    return { users: 0, admins: 0, total: 0 };
-  }
-
-  return {
-    users: userSockets.size,
-    admins: adminSockets.size,
-    total: userSockets.size + adminSockets.size,
-  };
-};
-
-/**
- * Check if user is online
- * @param {string} userId - User ID
- * @returns {boolean} Online status
- */
-export const isUserOnline = (userId) => {
-  return userSockets.has(userId);
-};
-
-/**
- * Disconnect specific user
- * @param {string} userId - User ID
- * @param {string} reason - Disconnect reason
- */
-export const disconnectUser = (userId, reason = 'Disconnected by server') => {
-  if (!io) return;
-
-  const socketId = userSockets.get(userId);
-  if (socketId) {
-    const socket = io.sockets.sockets.get(socketId);
-    if (socket) {
-      socket.emit('force_disconnect', { reason });
-      socket.disconnect(true);
-    }
-  }
-};
+export const isUserOnline = (userId) => onlineUsers.has(userId);
