@@ -189,20 +189,13 @@
 //   sendSuccess(res, 200, 'Logout successful');
 // });
 
-
-
-
-
-
-
-
-import { asyncHandler, AppError } from '../utils/errorHandler.js';
-import { generateTokenPair, verifyRefreshToken } from '../utils/jwt.js';
-import { sendSuccess,sendPaginatedResponse } from '../utils/response.js';
-import Admin from '../models/Admin.js';
-import User from '../models/User.js';
+import { asyncHandler, AppError } from "../utils/errorHandler.js";
+import { generateTokenPair, verifyRefreshToken } from "../utils/jwt.js";
+import { sendSuccess, sendPaginatedResponse } from "../utils/response.js";
+import Admin from "../models/Admin.js";
+import User from "../models/User.js";
 // Cloudinary config file unte import chesukondi, lekapothe comment lo unna logic chudandi
-import {cloudinary} from '../config/cloudinary.js'; 
+import { cloudinary } from "../config/cloudinary.js";
 
 /**
  * @desc    Admin Login
@@ -213,23 +206,23 @@ export const adminLogin = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
-    throw new AppError('Please provide email and password', 400);
+    throw new AppError("Please provide email and password", 400);
   }
 
-  const admin = await Admin.findOne({ email }).select('+password');
+  const admin = await Admin.findOne({ email }).select("+password");
 
   if (!admin) {
-    throw new AppError('Invalid credentials', 401);
+    throw new AppError("Invalid credentials", 401);
   }
 
   if (!admin.isActive) {
-    throw new AppError('Account is deactivated', 401);
+    throw new AppError("Account is deactivated", 401);
   }
 
   const isPasswordValid = await admin.comparePassword(password);
 
   if (!isPasswordValid) {
-    throw new AppError('Invalid credentials', 401);
+    throw new AppError("Invalid credentials", 401);
   }
 
   const { accessToken, refreshToken } = generateTokenPair({
@@ -242,7 +235,7 @@ export const adminLogin = asyncHandler(async (req, res) => {
   admin.lastLogin = new Date();
   await admin.save();
 
-  sendSuccess(res, 200, 'Login successful', {
+  sendSuccess(res, 200, "Login successful", {
     admin: {
       id: admin._id,
       name: admin.name,
@@ -267,10 +260,10 @@ export const getAdminProfile = asyncHandler(async (req, res) => {
   const admin = await Admin.findById(req.user._id);
 
   if (!admin) {
-    throw new AppError('Admin not found', 404);
+    throw new AppError("Admin not found", 404);
   }
 
-  sendSuccess(res, 200, 'Profile retrieved successfully', {
+  sendSuccess(res, 200, "Profile retrieved successfully", {
     data: admin, // Note: standardized to 'data' key or match your frontend expectation
   });
 });
@@ -287,11 +280,11 @@ export const updateAdminProfile = asyncHandler(async (req, res) => {
   const admin = await Admin.findById(req.user._id);
 
   if (!admin) {
-    throw new AppError('Admin not found', 404);
+    throw new AppError("Admin not found", 404);
   }
 
   // 2. Image Upload Handling (Cloudinary)
-  // `upload.single` middleware already upload chesesindi. 
+  // `upload.single` middleware already upload chesesindi.
   // URL `req.file.path` lo untundi.
   if (req.file) {
     admin.avatar = req.file.path; // Direct Cloudinary URL saves to DB
@@ -307,19 +300,19 @@ export const updateAdminProfile = asyncHandler(async (req, res) => {
   if (notifications) {
     let parsedNotifications = notifications;
     // FormData nundi object string laga vasthe parse cheyali
-    if (typeof notifications === 'string') {
+    if (typeof notifications === "string") {
       try {
         parsedNotifications = JSON.parse(notifications);
       } catch (error) {
         // Parsing fail aithe existing notifications ni em cheyoddu or default pettandi
-        console.error("Notification parsing failed:", error); 
+        console.error("Notification parsing failed:", error);
       }
     }
-    
+
     // Merge existing with new
     admin.notifications = {
       ...admin.notifications,
-      ...parsedNotifications
+      ...parsedNotifications,
     };
   }
 
@@ -327,7 +320,7 @@ export const updateAdminProfile = asyncHandler(async (req, res) => {
   await admin.save();
 
   // Return updated data
-  sendSuccess(res, 200, 'Profile updated successfully', {
+  sendSuccess(res, 200, "Profile updated successfully", {
     admin: {
       id: admin._id,
       name: admin.name,
@@ -341,7 +334,6 @@ export const updateAdminProfile = asyncHandler(async (req, res) => {
   });
 });
 
-
 /**
  * @desc    Change Admin Password
  * @route   PUT /api/admin/auth/change-password
@@ -351,29 +343,29 @@ export const changeAdminPassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 
   if (!currentPassword || !newPassword) {
-    throw new AppError('Please provide current and new password', 400);
+    throw new AppError("Please provide current and new password", 400);
   }
 
-  const admin = await Admin.findById(req.user._id).select('+password');
+  const admin = await Admin.findById(req.user._id).select("+password");
 
   if (!admin) {
-    throw new AppError('Admin not found', 404);
+    throw new AppError("Admin not found", 404);
   }
 
   const isPasswordValid = await admin.comparePassword(currentPassword);
 
   if (!isPasswordValid) {
-    throw new AppError('Current password is incorrect', 401);
+    throw new AppError("Current password is incorrect", 401);
   }
 
   admin.password = newPassword;
-  
+
   // Optional: Force logout on other devices by changing refresh token logic
-  // admin.refreshToken = null; 
-  
+  // admin.refreshToken = null;
+
   await admin.save();
 
-  sendSuccess(res, 200, 'Password changed successfully');
+  sendSuccess(res, 200, "Password changed successfully");
 });
 
 /**
@@ -385,16 +377,16 @@ export const refreshAdminToken = asyncHandler(async (req, res) => {
   const { refreshToken } = req.body;
 
   if (!refreshToken) {
-    throw new AppError('Refresh token is required', 400);
+    throw new AppError("Refresh token is required", 400);
   }
 
   try {
     const decoded = verifyRefreshToken(refreshToken);
 
-    const admin = await Admin.findById(decoded.id).select('+refreshToken');
+    const admin = await Admin.findById(decoded.id).select("+refreshToken");
 
     if (!admin || admin.refreshToken !== refreshToken) {
-      throw new AppError('Invalid refresh token', 401);
+      throw new AppError("Invalid refresh token", 401);
     }
 
     const { accessToken, refreshToken: newRefreshToken } = generateTokenPair({
@@ -406,12 +398,12 @@ export const refreshAdminToken = asyncHandler(async (req, res) => {
     admin.refreshToken = newRefreshToken;
     await admin.save();
 
-    sendSuccess(res, 200, 'Token refreshed successfully', {
+    sendSuccess(res, 200, "Token refreshed successfully", {
       accessToken,
       refreshToken: newRefreshToken,
     });
   } catch (error) {
-    throw new AppError('Invalid or expired refresh token', 401);
+    throw new AppError("Invalid or expired refresh token", 401);
   }
 });
 
@@ -424,15 +416,24 @@ export const adminLogout = asyncHandler(async (req, res) => {
   const admin = await Admin.findById(req.user._id);
 
   if (admin) {
-    // In a single-token system, this logs out the user everywhere eventually
+    // మనం ప్రస్తుతం సింగిల్ టోకెన్ సిస్టమ్ వాడుతున్నాం కాబట్టి,
+    // ఇది లాగౌట్ చేస్తే అన్ని చోట్లా లాగౌట్ అవుతుంది.
+    // మల్టీ-డివైస్ కావాలంటే DB Schema లో Array వాడాలి.
     admin.refreshToken = null;
     await admin.save();
   }
 
-  // Clear client-side cookie if you are using cookies
-  // res.clearCookie('accessToken');
+  // ✅ UPDATE: Cookies క్లియర్ చేయడం ముఖ్యం (మీరు కుకీస్ వాడినా వాడకపోయినా ఇది సేఫ్)
+  const options = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production", // https లో మాత్రమే పనిచేస్తుంది
+    sameSite: "strict", // CSRF protection
+  };
 
-  sendSuccess(res, 200, 'Logout successful');
+  res.clearCookie("accessToken", options);
+  res.clearCookie("refreshToken", options);
+
+  sendSuccess(res, 200, "Logout successful");
 });
 
 /**
@@ -441,21 +442,26 @@ export const adminLogout = asyncHandler(async (req, res) => {
  * @access  Private (Admin)
  */
 export const logoutAllSessions = asyncHandler(async (req, res) => {
-    const admin = await Admin.findById(req.user._id);
-  
-    if (admin) {
-      // Invaliding the refresh token ensures no other device can refresh their session
-      admin.refreshToken = null; 
-      
-      // NOTE: If you store an ARRAY of tokens in DB for multi-device support,
-      // you would do: admin.refreshTokens = [];
-      
-      await admin.save();
-    }
-  
-    sendSuccess(res, 200, 'Logged out from all devices successfully');
-});
+  const admin = await Admin.findById(req.user._id);
 
+  if (admin) {
+    // ఉన్న రిఫ్రెష్ టోకెన్‌ని తీసేస్తే, ఎవరూ కొత్తగా యాక్సెస్ టోకెన్ పొందలేరు
+    admin.refreshToken = null;
+    await admin.save();
+  }
+
+  // క్లయింట్ సైడ్ కుకీస్ క్లియర్ చేయడం
+  const options = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+  };
+
+  res.clearCookie("accessToken", options);
+  res.clearCookie("refreshToken", options);
+
+  sendSuccess(res, 200, "Logged out from all devices successfully");
+});
 
 /**
  * @desc    Get All Customers (Admin)
@@ -465,14 +471,14 @@ export const logoutAllSessions = asyncHandler(async (req, res) => {
 export const getAllCustomers = asyncHandler(async (req, res) => {
   const { page = 1, limit = 10, search } = req.query;
 
-  const query = { role: 'customer' }; // Only fetch customers, not admins
+  const query = { role: "customer" }; // Only fetch customers, not admins
 
   // Search logic (Name, Email, Phone)
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { phone: { $regex: search, $options: 'i' } },
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+      { phone: { $regex: search, $options: "i" } },
     ];
   }
 
@@ -480,28 +486,40 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
 
   // Fetch users with their addresses to show location
   const customers = await User.find(query)
-    .select('-password') // Don't send password
-    .populate('addresses') // To get location (City, State)
+    .select("-password") // Don't send password
+    .populate("addresses") // To get location (City, State)
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(Number(limit));
 
   const total = await User.countDocuments(query);
-  
-  // Calculate stats for the cards (Total, Verified, With Address)
-  const totalCustomers = await User.countDocuments({ role: 'customer' });
-  const verifiedEmails = await User.countDocuments({ role: 'customer', isEmailVerified: true });
-  // Note: This address count query assumes 'addresses' is an array in User model
-  const withAddresses = await User.countDocuments({ role: 'customer', addresses: { $exists: true, $not: { $size: 0 } } });
 
-  sendPaginatedResponse(res, 200, 'Customers retrieved successfully', customers, {
-    total,
-    page: Number(page),
-    limit: Number(limit),
-    stats: {
+  // Calculate stats for the cards (Total, Verified, With Address)
+  const totalCustomers = await User.countDocuments({ role: "customer" });
+  const verifiedEmails = await User.countDocuments({
+    role: "customer",
+    isEmailVerified: true,
+  });
+  // Note: This address count query assumes 'addresses' is an array in User model
+  const withAddresses = await User.countDocuments({
+    role: "customer",
+    addresses: { $exists: true, $not: { $size: 0 } },
+  });
+
+  sendPaginatedResponse(
+    res,
+    200,
+    "Customers retrieved successfully",
+    customers,
+    {
+      total,
+      page: Number(page),
+      limit: Number(limit),
+      stats: {
         total: totalCustomers,
         verified: verifiedEmails,
-        withAddress: withAddresses
-    }
-  });
+        withAddress: withAddresses,
+      },
+    },
+  );
 });

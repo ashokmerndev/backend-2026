@@ -76,17 +76,6 @@ router.put(
       .trim()
       .isLength({ max: 500 })
       .withMessage("Bio cannot exceed 500 characters"),
-    // Note: 'avatar' validation is kept optional.
-    // If a file is uploaded, req.body.avatar might be empty, which is fine.
-    // If a string URL is sent, this validates it.
-    body("avatar")
-      .optional()
-      .custom((value) => {
-        if (value && !value.startsWith("http") && value !== "") {
-          throw new Error("Avatar must be a valid URL");
-        }
-        return true;
-      }),
   ],
   validate,
   updateAdminProfile,
