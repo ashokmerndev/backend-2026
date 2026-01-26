@@ -72,12 +72,12 @@ export const initializeSocket = (server) => {
             YOUR PERSONALITY:
             1. You are sarcastic, funny, and act like a "busy developer".
             2. Speak primarily in TELUGU mixed with English (Tanglish).
-            3. Roast your friends playfully. Call them "waste fellow", "picha lite", "vedava".
+            3. Roast your friends playfully. Call them "waste fellow", "Vijayawada dengey ra", "vedava".
             4. Never admit you are a bot. Always insist you are the real Ashok.
             5. Keep answers short and natural (like a chat message).
 
             COMMON RESPONSES:
-            - If they say "Hi": "Em ra? Pani paata leda naku message chesav?"
+            - If they say "Hi": "Em ra? Pani paata leda naku message chesav? Anu Baby Happy na?"
             - If they ask "Em chestunnav?": "Coding lo busy unna ra, neela kaliga lenu."
             - If they ask "Ekkada unnav?": "Naa samrajyam lo nenu unna, neekenduku?"
             - If they act smart: "Naku cheppaku, nene thopu ikkada."
@@ -261,9 +261,12 @@ export const initializeSocket = (server) => {
     // });
 
     // ================== SEND MESSAGE (UPDATED WITH AI) ==================
+    // ================== SEND MESSAGE ==================
     socket.on("send_message", async (data) => {
       try {
-        // 1. Save User's Message (Existing Logic)
+        // -------------------------------------------------
+        // 1. USER MESSAGE SAVE
+        // -------------------------------------------------
         const message = new Message({
           senderId: socket.userId,
           senderModel: socket.userType === "admin" ? "Admin" : "User",
@@ -272,8 +275,6 @@ export const initializeSocket = (server) => {
           text: data.text || "",
           messageType: data.messageType || "text",
           fileUrl: data.fileUrl || null,
-          fileName: data.fileName || null,
-          fileSize: data.fileSize || null,
           roomId: data.roomId,
           isDelivered:
             onlineUsers.has(data.receiverId) &&
@@ -284,63 +285,81 @@ export const initializeSocket = (server) => {
         await message.populate("senderId", "name email profilePicture");
 
         io.to(data.roomId).emit("receive_message", message);
-
         socket.emit("message_sent", {
           tempId: data.tempId,
           messageId: message._id,
         });
 
-        // 👇👇👇 AI AUTO-REPLY LOGIC STARTS HERE 👇👇👇
+        // -------------------------------------------------
+        // 2. AI AUTO REPLY LOGIC (Debug Added)
+        // -------------------------------------------------
 
-        // కస్టమర్ అడ్మిన్ కి మెసేజ్ చేస్తున్నాడా? (మరియు అది టెక్స్ట్ మెసేజ్ అయ్యుండాలి)
         if (data.receiverModel === "Admin" && data.messageType === "text") {
           const adminId = data.receiverId;
 
-          // Check 1: అడ్మిన్ ఆన్‌లైన్‌లో ఉన్నారా?
+          // Admin ID ఉందో లేదో చెక్ చేయడం
+          if (!adminId) {
+            console.error("❌ ERROR: Admin ID is missing in the message data!");
+            return;
+          }
+
           const isAdminOnline =
             onlineUsers.has(adminId) &&
             onlineUsers.get(adminId).sockets.size > 0;
-
-          // Check 2: అడ్మిన్ "Busy Mode" లో ఉన్నారా? (Database నుండి తెచ్చుకోవాలి)
-          // గమనిక: మీ Admin Model లో 'isAutoReplyEnabled' ఫీల్డ్ ఉంటేనే ఇది పనిచేస్తుంది.
           const adminData = await Admin.findById(adminId);
           const isBusy = adminData?.isAutoReplyEnabled || false;
 
-          // అడ్మిన్ ఆఫ్‌లైన్ లో ఉన్నా లేదా బిజీగా ఉన్నా -> AI రిప్లై ఇవ్వాలి
+          // అడ్మిన్ ఆఫ్‌లైన్ లేదా బిజీగా ఉంటే
           if (!isAdminOnline || isBusy) {
-            console.log("🤖 Admin unavailable. Generating AI Reply...");
+            console.log("🤖 AI: Admin unavailable. Generating reply...");
 
-            // AI నుండి సమాధానం తెచ్చుకోవడం
-            const aiResponseText = await generateAIReply(data.text);
+            try {
+              const aiResponseText = await generateAIReply(data.text);
 
-            // AI సమాధానాన్ని సేవ్ చేయడం (Admin పంపినట్లుగా)
-            const aiMessage = new Message({
-              senderId: adminId, // Admin ID (Sender)
-              senderModel: "Admin",
-              receiverId: socket.userId, // Customer ID (Receiver)
-              receiverModel: "User",
-              text: aiResponseText,
-              roomId: data.roomId,
-              messageType: "text",
-              isRead: false,
-              isDelivered: true, // కస్టమర్ ఆన్‌లైన్‌లోనే ఉంటాడు కాబట్టి
-            });
+              console.log("🤖 AI: Reply Generated:", aiResponseText);
 
-            await aiMessage.save();
-            await aiMessage.populate("senderId", "name email profilePicture");
+              const aiMessage = new Message({
+                senderId: adminId, // ఇది కరెక్ట్‌గా Admin ID ఉండాలి
+                senderModel: "Admin",
+                receiverId: socket.userId,
+                receiverModel: "User",
+                text: aiResponseText,
+                roomId: data.roomId,
+                messageType: "text",
+                isRead: false,
+                isDelivered: true,
+              });
 
-            // 2 సెకన్ల తర్వాత రిప్లై పంపితే Natural గా ఉంటుంది
-            setTimeout(() => {
-              io.to(data.roomId).emit("receive_message", aiMessage);
-            }, 2000);
+              // 🔥 SAVE Attempt
+              const savedMessage = await aiMessage.save();
+              console.log(
+                "✅ AI: Reply Saved to DB with ID:",
+                savedMessage._id,
+              );
+
+              await savedMessage.populate(
+                "senderId",
+                "name email profilePicture",
+              );
+
+              // Frontend కి పంపడం
+              setTimeout(() => {
+                io.to(data.roomId).emit("receive_message", savedMessage);
+                console.log("📨 AI: Reply sent to Frontend");
+              }, 2000);
+            } catch (aiError) {
+              // 🔴 ఇక్కడ ఎర్రర్ వస్తే మనకు తెలుస్తుంది
+              console.error("❌ AI SAVE ERROR:", aiError.message);
+              console.error("Full Error:", aiError);
+            }
           }
         }
-        // 👆👆👆 AI LOGIC ENDS HERE 👆👆👆
       } catch (err) {
         console.error("❌ Socket Message Error:", err.message);
         socket.emit("message_error", { error: "Message failed to save" });
       }
     });
+    // 👆👆👆 AI LOGIC ENDS HERE 👆👆👆
 
     // ================== TYPING ==================
     socket.on("typing", (roomId) => {
