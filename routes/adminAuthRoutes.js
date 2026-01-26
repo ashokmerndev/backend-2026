@@ -13,6 +13,7 @@ import {
   adminLogout,
   logoutAllSessions,
   getAllCustomers,
+  toggleAutoReply,
 } from "../controllers/adminAuthController.js";
 
 import { getChatUsersForAdmin } from "../controllers/chatController.js";
@@ -119,4 +120,6 @@ router.post("/logout-all", protect, adminOnly, logoutAllSessions);
 router.get("/users", protect, adminOnly, getAllCustomers);
 
 router.get("/chat-users", protect, adminOnly, getChatUsersForAdmin);
+
+router.put("/toggle-ai", protect, toggleAutoReply);
 export default router;

@@ -1,5 +1,5 @@
-import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 
 /**
  * Admin Schema
@@ -10,35 +10,35 @@ const adminSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: [true, 'Admin name is required'],
+      required: [true, "Admin name is required"],
       trim: true,
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
+      required: [true, "Email is required"],
       unique: true,
       lowercase: true,
       trim: true,
       match: [
         /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
-        'Please provide a valid email',
+        "Please provide a valid email",
       ],
     },
     // Frontend లో అదనంగా యాడ్ చేసిన ఫీల్డ్స్
     avatar: {
       type: String, // ఇమేజ్ URL ని స్టోర్ చేస్తుంది (Cloudinary/S3 నుండి)
-      default: '',
+      default: "",
     },
     phone: {
       type: String,
       trim: true,
-      default: '',
+      default: "",
     },
     bio: {
       type: String,
       trim: true,
-      maxlength: [500, 'Bio cannot be more than 500 characters'],
-      default: '',
+      maxlength: [500, "Bio cannot be more than 500 characters"],
+      default: "",
     },
     // నోటిఫికేషన్ సెట్టింగ్స్ కోసం నెస్టెడ్ ఆబ్జెక్ట్
     notifications: {
@@ -57,14 +57,14 @@ const adminSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
-      minlength: [6, 'Password must be at least 6 characters'],
+      required: [true, "Password is required"],
+      minlength: [6, "Password must be at least 6 characters"],
       select: false, // Don't return password in queries by default
     },
     role: {
       type: String,
-      default: 'admin',
-      enum: ['admin', 'superadmin'],
+      default: "admin",
+      enum: ["admin", "superadmin"],
     },
     isActive: {
       type: Boolean,
@@ -77,21 +77,25 @@ const adminSchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    isAutoReplyEnabled: {
+      type: Boolean,
+      default: false, // Default ga OFF lo untundi
+    },
   },
   {
     timestamps: true, // createdAt, updatedAt ఆటోమేటిక్ గా వస్తాయి
-  }
+  },
 );
 
 /**
  * Hash password before saving
  * Only hash if password is modified
  */
-adminSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) {
+adminSchema.pre("save", async function (next) {
+  if (!this.isModified("password")) {
     return next();
   }
-  
+
   try {
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
@@ -120,6 +124,6 @@ adminSchema.methods.toJSON = function () {
   return admin;
 };
 
-const Admin = mongoose.model('Admin', adminSchema);
+const Admin = mongoose.model("Admin", adminSchema);
 
 export default Admin;

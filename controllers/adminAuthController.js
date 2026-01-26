@@ -523,3 +523,31 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
     },
   );
 });
+
+// Toggle AI Auto Reply (ON/OFF)
+export const toggleAutoReply = async (req, res) => {
+  try {
+    const adminId = req.user.id; // Auth Middleware nundi vastundi
+    const { status } = req.body; // Frontend nundi true/false vastundi
+
+    // Update Admin Profile
+    const updatedAdmin = await Admin.findByIdAndUpdate(
+      adminId,
+      { isAutoReplyEnabled: status },
+      { new: true },
+    ).select("-password");
+
+    res.status(200).json({
+      success: true,
+      message: `AI Reply turned ${status ? "ON" : "OFF"}`,
+      data: {
+        isAutoReplyEnabled: updatedAdmin.isAutoReplyEnabled,
+      },
+    });
+  } catch (error) {
+    console.error(error);
+    res
+      .status(500)
+      .json({ success: false, message: "Failed to update AI status" });
+  }
+};
